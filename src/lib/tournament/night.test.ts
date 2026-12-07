@@ -138,7 +138,7 @@ describe.skipIf(!hasTestDb)("simplified league nights (database)", () => {
     for (const n of names) await mk(n);
     for (const n of names) await addPlayerByName(db, admin, r.eventId, n);
     await opStartSwiss(db, admin, r.eventId, rng);
-    let ev = await db.event.findUniqueOrThrow({ where: { id: r.eventId } });
+    const ev = await db.event.findUniqueOrThrow({ where: { id: r.eventId } });
     expect(ev).toMatchObject({ swissRounds: 3, cutSize: 2, matchFormat: "SINGLE" });
     const clock = ev.clockJson as { round: string; main: { startedAt: string } };
     expect(clock.round).toBe("swiss:0");
