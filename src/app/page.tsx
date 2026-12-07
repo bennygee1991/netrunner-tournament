@@ -1,3 +1,4 @@
+import { Notice } from "@/components/notice";
 import { NightView } from "@/components/night/night-view";
 import { OpenCheckIn } from "@/components/night/open-check-in";
 import { EndSeasonCard } from "@/components/night/season-complete";
@@ -17,7 +18,8 @@ const DOT = {
 const DOT_LABEL = { done: "done", live: "live", todo: "not yet" } as const;
 
 /** Tonight: check-in, the live round, or last night's results. */
-export default async function TonightPage() {
+export default async function TonightPage({ searchParams }: PageProps<"/">) {
+  const { notice } = await searchParams;
   const [user, tonight] = await Promise.all([getCurrentUser(), getTonight(db)]);
   const { progress, open, last, chips } = tonight;
   const admin = user?.role === "ADMIN";
@@ -27,6 +29,7 @@ export default async function TonightPage() {
   return (
     <>
       <PageTitle kicker={progress?.season.name ?? "Netrunner Circuit"}>Tonight</PageTitle>
+      <Notice code={notice} />
       {progress && (
         <ol className="mb-4 flex items-center gap-2" aria-label="Season progress">
           {progress.dots.map((d, i) => (

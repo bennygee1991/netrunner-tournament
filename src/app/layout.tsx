@@ -47,7 +47,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <footer className="border-t border-border px-4 py-4 pb-20 text-center font-mono text-xs text-muted">
           Netrunner Circuit · fan-run league · not affiliated with Null Signal Games
         </footer>
-        <TabBar signedIn={!!user} />
+        <TabBar signedIn={!!user} admin={user?.role === "ADMIN"} />
       </body>
     </html>
   );

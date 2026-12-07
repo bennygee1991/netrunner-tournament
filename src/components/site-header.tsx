@@ -3,7 +3,7 @@ import { logoutAction } from "@/app/(auth)/actions";
 import type { SessionUser } from "@/lib/auth/sessions";
 
 /**
- * Logo, then the organizer's Admin link and the account (name + log out) or log in / register.
+ * Logo, then the account (name + log out) or log in / register.
  * The four main sections are the tab bar along the bottom of the screen.
  */
 export function SiteHeader({ user }: { user: SessionUser | null }) {
@@ -17,11 +17,6 @@ export function SiteHeader({ user }: { user: SessionUser | null }) {
         </Link>
 
         <div className="ml-auto flex min-w-0 items-center gap-3 font-mono text-sm">
-          {user?.role === "ADMIN" && (
-            <Link href="/admin" className="text-magenta hover:text-cyan">
-              Admin
-            </Link>
-          )}
           {user ? (
             <>
               <Link

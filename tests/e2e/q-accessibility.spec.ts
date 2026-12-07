@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN, loginOk } from "./fixtures";
 
 // Runs after event-flow/public-pages (which create players, a season and a finished event) and
-// before repair.spec.ts (which wipes everything at the end), so pages have real content.
+// after night-flow.spec.ts, so pages have real content.
 test.setTimeout(180_000);
 
 async function audit(page: Page, path: string) {
@@ -26,31 +26,21 @@ for (const scheme of ["dark", "light"] as const) {
     test.use({ colorScheme: scheme });
 
     test("public pages have no accessibility violations", async ({ page }) => {
-      for (const path of [
-        "/",
-        "/register",
-        "/login",
-        "/events",
-        "/leaderboards",
-        "/leaderboards?board=past",
-        "/rules",
-      ]) {
+      for (const path of ["/", "/register", "/login", "/leaderboards", "/rules"]) {
         await audit(page, path);
       }
-      // Every event page of the current season, plus profiles linked from the boards.
-      await page.goto("/events");
-      const events = await page
-        .locator('a[href^="/events/"]')
-        .evaluateAll((as) => as.map((a) => a.getAttribute("href")!));
-      expect(events.length).toBeGreaterThan(0);
-      for (const href of events) {
-        await audit(page, href);
-        await audit(page, `${href}?view=list`);
-      }
-      await page.goto("/leaderboards?board=season");
+      // A finished night and a profile, reached from the board.
+      await page.goto("/leaderboards");
       const profiles = page.locator('a[href^="/players/"]');
       expect(await profiles.count()).toBeGreaterThan(0);
-      await audit(page, (await profiles.first().getAttribute("href"))!);
+      const profileHref = (await profiles.first().getAttribute("href"))!;
+      await page.goto(profileHref);
+      const nights = await page
+        .locator('a[href^="/events/"]')
+        .evaluateAll((as) => as.map((a) => a.getAttribute("href")!));
+      expect(nights.length).toBeGreaterThan(0);
+      await audit(page, profileHref);
+      await audit(page, nights[0]!);
     });
 
     test("admin pages have no accessibility violations", async ({ page }) => {
@@ -59,20 +49,11 @@ for (const scheme of ["dark", "light"] as const) {
         "/account",
         "/account/password",
         "/admin",
-        "/admin/season",
-        "/admin/events",
         "/admin/players",
         "/admin/audit",
+        "/admin/danger",
       ]) {
         await audit(page, path);
-      }
-      await page.goto("/admin/season");
-      const events = await page
-        .locator('a[href^="/admin/events/"]')
-        .evaluateAll((as) => as.map((a) => a.getAttribute("href")!));
-      for (const href of events) {
-        await audit(page, href);
-        await audit(page, `${href}?repair=1`);
       }
     });
   });

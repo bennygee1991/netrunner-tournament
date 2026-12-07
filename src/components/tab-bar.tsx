@@ -19,16 +19,19 @@ const TABS = [
  * Four big tabs along the bottom of the screen (thumb reach on phones): Tonight, Board, Me, Rules.
  * "Me" is the account page when signed in, or the login page.
  */
-export function TabBar({ signedIn }: { signedIn: boolean }) {
+export function TabBar({ signedIn, admin = false }: { signedIn: boolean; admin?: boolean }) {
   const pathname = usePathname() ?? "/";
-  const hrefs = ["/", "/leaderboards", signedIn ? "/account" : "/login", "/rules"];
+  const tabs = admin
+    ? [...TABS, { label: "Admin", icon: "🛠", match: (p: string) => p.startsWith("/admin") }]
+    : TABS;
+  const hrefs = ["/", "/leaderboards", signedIn ? "/account" : "/login", "/rules", "/admin"];
   return (
     <nav
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-bg/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
     >
-      <ul className="mx-auto grid max-w-3xl grid-cols-4">
-        {TABS.map((t, i) => {
+      <ul className={cx("mx-auto grid max-w-3xl", admin ? "grid-cols-5" : "grid-cols-4")}>
+        {tabs.map((t, i) => {
           const active = t.match(pathname);
           return (
             <li key={t.label}>

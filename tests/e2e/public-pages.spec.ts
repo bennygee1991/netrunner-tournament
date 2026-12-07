@@ -1,42 +1,30 @@
 import { expect, test } from "@playwright/test";
 import { PASSWORD, loginOk, register, uniqueName } from "./fixtures";
 
-// Runs after event-flow.spec.ts, which finishes "Kickoff Clash" (Event 1 of the E2E season).
+// Runs after night-flow.spec.ts, which finishes Night 1 of the E2E season.
 
-test("leaderboards show the month and season boards", async ({ page }) => {
+test("the board ranks players with points and shows the Hall of Fame", async ({ page }) => {
   await page.goto("/leaderboards");
-  await expect(page.getByRole("link", { name: "Month 1" })).toHaveAttribute("aria-current", "page");
-  const board = page.getByRole("table", { name: "Month 1 leaderboard" });
+  const board = page.getByRole("table", { name: "Season leaderboard" });
   await expect(board).toBeVisible();
-  await expect(board.getByRole("columnheader", { name: "E1" })).toBeVisible();
-  await expect(board.getByRole("cell", { name: "10" }).first()).toBeVisible();
+  for (const h of ["#", "Player", "Nights", "Wins", "Pts"]) {
+    await expect(board.getByRole("columnheader", { name: h, exact: true })).toBeVisible();
+  }
   await expect(page.getByRole("list", { name: "Top 3" })).toBeVisible();
-
-  await page.getByRole("link", { name: "Season" }).click();
-  const season = page.getByRole("table", { name: "Season leaderboard" });
-  await expect(season.getByRole("columnheader", { name: "M1" })).toBeVisible();
-  await expect(season.getByRole("columnheader", { name: "M2" })).toBeVisible();
-
-  await page.getByRole("link", { name: "Past" }).click();
-  await expect(page.getByRole("heading", { name: "Hall of fame" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Season progress" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Hall of Fame" })).toBeVisible();
 });
 
-test("a player's profile shows trophies and event history", async ({ page }) => {
+test("a player's profile shows stats, badges and recent nights", async ({ page }) => {
   await page.goto("/leaderboards");
-  const board = page.getByRole("table", { name: "Month 1 leaderboard" });
-  const alice = board.getByRole("link", { name: /^Alice / });
-  const name = (await alice.textContent())!.trim();
-  await alice.click();
+  const first = page.getByRole("table").getByRole("link").first();
+  const name = (await first.textContent())!.trim();
+  await first.click();
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-  await expect(page.getByRole("list", { name: "Badges", exact: true })).toContainText("Jacked in");
-  // Placings depend on the random pairings, so only check that the event is listed with a placing.
-  const history = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Event history" }) })
-    .getByRole("listitem")
-    .filter({ hasText: "Kickoff Clash" });
-  await expect(history).toContainText(/Champion|Finalist|Top 4|Rank \d+/);
-  await expect(history).toContainText(/\+\d+/);
+  await expect(page.getByText(/Badges · \d+ of \d+/)).toBeVisible();
+  await expect(page.getByText("Record W-L-T")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recent nights" })).toBeVisible();
+  await expect(page.getByText(/Night 1 ·/).first()).toBeVisible();
 });
 
 test("players edit a public bio", async ({ page }) => {
@@ -47,7 +35,7 @@ test("players edit a public bio", async ({ page }) => {
   await expect(page.getByText("Saved.")).toBeVisible();
   await page.getByRole("link", { name: "View public profile" }).click();
   await expect(page.getByText("Shaper main. Loves Stimhack.")).toBeVisible();
-  await expect(page.getByText("No trophies yet.")).toBeVisible();
+  await expect(page.getByText(/Badges · 0 of/)).toBeVisible();
 });
 
 test("unknown profiles are 404", async ({ page }) => {
@@ -55,27 +43,23 @@ test("unknown profiles are 404", async ({ page }) => {
   expect(res?.status()).toBe(404);
 });
 
-test("the rules page is generated from the engine rules", async ({ page }) => {
+test("the rules page has four cards generated from the engine", async ({ page }) => {
   await page.goto("/rules");
-  await expect(page.getByRole("heading", { name: "Who plays Corp or Runner?" })).toBeVisible();
-  await expect(page.getByText("Each game: win 3 · tie 1 · loss 0.")).toBeVisible();
-  await expect(page.getByText(/champion 10 · finalist 7 · top 4 5 · top 8 3/)).toBeVisible();
-  await expect(page.getByText(/higher seed advances/).first()).toBeVisible();
-  await page.getByRole("link", { name: "Trophies" }).click();
-  await expect(page).toHaveURL(/#trophies$/);
+  for (const t of ["How a night works", "Scoring and time", "The season", "Badges"]) {
+    await expect(page.getByRole("heading", { name: t })).toBeVisible();
+  }
+  await expect(page.getByText(/Each game: win 3 · tie 1 · loss 0/)).toBeVisible();
+  await expect(page.getByText("Giant killer").first()).toBeVisible();
+  await expect(page.getByText(/Casual fan-run league/)).toBeVisible();
+  await page.getByRole("link", { name: "Guides" }).click();
+  await expect(page).toHaveURL("/guides");
 });
 
-test("signed-in players see their results on the account page", async ({ page }) => {
+test("Me shows the badge grid for a signed-in player", async ({ page }) => {
   await page.goto("/leaderboards");
-  const alice = (await page
-    .getByRole("table", { name: "Month 1 leaderboard" })
-    .getByRole("link", { name: /^Alice / })
-    .textContent())!.trim();
-  await loginOk(page, alice);
+  const name = (await page.getByRole("table").getByRole("link").first().textContent())!.trim();
+  // Registered players from night-flow share PASSWORD.
+  await loginOk(page, name);
   await page.goto("/account");
-  const results = page
-    .getByRole("region", { name: "My results" })
-    .or(page.locator("section").filter({ hasText: "My results" }));
-  await expect(results.getByText("Kickoff Clash")).toBeVisible();
-  await expect(results.getByText(/^\+\d+$/)).toBeVisible();
+  await expect(page.getByText(/Badges · \d+ of \d+/)).toBeVisible();
 });
