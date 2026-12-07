@@ -21,6 +21,9 @@ export interface BoardView {
     rank: number;
     total: number;
     titles: number;
+    /** Nights played and games won (the Board's Nights and Wins columns). */
+    played: number;
+    wins: number;
     cells: (number | null)[];
   }[];
 }
@@ -64,6 +67,8 @@ export async function getLiveBoards(db: PrismaClient) {
         rank: r.rank,
         total: r.total,
         titles: r.titles,
+        played: r.played,
+        wins: r.wins,
         cells:
           key === "season"
             ? [r.byMonth[1] || null, r.byMonth[2] || null]

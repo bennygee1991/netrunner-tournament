@@ -15,6 +15,8 @@ export function seedOrder(n: number): number[] {
  * (prototype `startswiss`: top 8 with 7 players -> top 4; 3 players -> none).
  */
 export function effectiveCutSize(cutSize: number, players: number): number {
+  // A final between the top 2 (simplified league night); the original cut sizes are 4 and 8.
+  if (cutSize === 2) return players >= 2 ? 2 : 0;
   let c = cutSize;
   while (c > players) c /= 2;
   return c < 4 ? 0 : c;
@@ -45,6 +47,31 @@ export function cutSide(cut: readonly Round[], a: string, b: string, rng: Rng): 
   const bb = cb[b] ?? 0;
   if (ba > 0 && bb <= 0) return "b";
   if (bb > 0 && ba <= 0) return "a";
+  return coinFlip(rng);
+}
+
+/** Corp games each player has played in the given rounds (byes have no side). */
+export function corpGames(rounds: readonly Round[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const r of rounds)
+    for (const x of r.matches) {
+      if (!x.corp || x.b === null) continue;
+      const corp = x.corp === "a" ? x.a : x.b;
+      out[corp] = (out[corp] ?? 0) + 1;
+    }
+  return out;
+}
+
+/**
+ * Knockout sides for the simplified night: whoever has played more Corp over the whole night
+ * (Swiss and knockout so far) plays Runner, and vice versa; level is a coin flip.
+ */
+export function nightSide(rounds: readonly Round[], a: string, b: string, rng: Rng): Side {
+  const c = corpGames(rounds);
+  const ca = c[a] ?? 0;
+  const cb = c[b] ?? 0;
+  if (ca > cb) return "b";
+  if (cb > ca) return "a";
   return coinFlip(rng);
 }
 
@@ -81,6 +108,8 @@ export function firstCutRound(ev: EventState, nameOf: NameOf, rng: Rng): Round {
     const b = seeds[order[i + 1]! - 1]!;
     if (ev.cutFormat === "series") matches.push(seriesMatch(a, b));
     // Sides in the first cut round are always random (no earlier cut games).
+    else if (ev.ruleset === 2)
+      matches.push({ a, b, corp: nightSide(ev.rounds, a, b, rng), g1: null, g2: null });
     else matches.push({ a, b, corp: cutSide([], a, b, rng), g1: null, g2: null });
   }
   return { matches };
@@ -146,6 +175,8 @@ export function nextCutRound(
   seeds: Map<string, number>,
   rng: Rng,
   format: CutFormat = "single",
+  /** Simplified night only: the Swiss rounds, so sides balance over the whole night. */
+  swiss?: readonly Round[],
 ): Round {
   const winners = prev.matches.map((m) => cutWinner(m, seeds, format)!);
   const matches: Match[] = [];
@@ -153,6 +184,8 @@ export function nextCutRound(
     const a = winners[i]!;
     const b = winners[i + 1]!;
     if (format === "series") matches.push(seriesMatch(a, b));
+    else if (swiss)
+      matches.push({ a, b, corp: nightSide([...swiss, ...prior], a, b, rng), g1: null, g2: null });
     else matches.push({ a, b, corp: cutSide(prior, a, b, rng), g1: null, g2: null });
   }
   return { matches };

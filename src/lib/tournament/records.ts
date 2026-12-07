@@ -1,5 +1,6 @@
-import { eventResults, playerEventFacts, standings } from "@/engine";
+import { beatLeaderIds, eventResults, playerEventFacts, standings } from "@/engine";
 import type { Prisma } from "@/generated/prisma/client";
+import { leadersBefore, playerKey } from "./boards";
 import type { LoadedEvent } from "./state";
 
 /** Removes the permanent records and trophies of an event (used when it is reopened or reset). */
@@ -19,6 +20,13 @@ export async function recordOutcome(tx: Prisma.TransactionClient, loaded: Loaded
   const results = eventResults(state, nameOf);
   const facts = playerEventFacts(state, nameOf);
   const byId = new Map(loaded.entrants.map((e) => [e.id, e]));
+  // Giant killer: who beat the season board's leader(s) going into this night.
+  let beaters = new Set<string>();
+  if (event.seasonId !== null) {
+    const leaderKeys = await leadersBefore(tx, event.seasonId, event.index);
+    const leaders = new Set(loaded.entrants.filter((e) => leaderKeys.has(playerKey(e))).map((e) => e.id));
+    if (leaders.size) beaters = beatLeaderIds(state, leaders);
+  }
   const rows = standings(state, nameOf).map((s) => {
     const r = results.get(s.id)!;
     const entrant = byId.get(s.id)!;
@@ -50,9 +58,13 @@ export async function recordOutcome(tx: Prisma.TransactionClient, loaded: Loaded
       lostFirstRound: f.lostFirstRound,
       corpWins: f.corpWins,
       runnerWins: f.runnerWins,
+      corpLosses: f.corpLosses,
+      runnerLosses: f.runnerLosses,
+      beatLeader: beaters.has(s.id),
+      eventIndex: event.index,
       opponentIds: f.opponents.map((o) => byId.get(o)?.userId).filter((u): u is string => !!u),
       oneOff: event.oneOff,
-      statsVersion: 2,
+      statsVersion: 3,
     };
   });
   await tx.eventRecord.createMany({ data: rows });

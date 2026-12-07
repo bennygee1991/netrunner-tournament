@@ -9,7 +9,14 @@ import type { EventState, GameResult, Match, NameOf } from "./types";
  * survive season resets. None of this changes pairings, standings or league points.
  */
 
-export type BadgeGroup = "trophy" | "attendance" | "results" | "sides" | "community" | "oneoff";
+export type BadgeGroup =
+  | "trophy"
+  | "attendance"
+  | "results"
+  | "sides"
+  | "community"
+  /** Badges of features the simplified league retired (one-off events, reporting). Held, no longer awarded. */
+  | "archive";
 
 export interface BadgeDef {
   key: string;
@@ -39,6 +46,7 @@ export const BADGE_THRESHOLDS = {
   ironmanSeasons: 2,
   oneOffs: [1, 5, 10],
   headlinerWins: 3,
+  hatTrickWins: 3,
 } as const;
 
 export const BADGES: readonly BadgeDef[] = [
@@ -53,7 +61,7 @@ export const BADGES: readonly BadgeDef[] = [
   ),
   def("trophy", "dynasty", "🏛️", "Dynasty", "Won the season twice."),
   def("trophy", "underdog", "🧗", "Underdog", "Won an event from the lowest seed in the cut."),
-  def("trophy", "headliner", "🎤", "Headliner", "Won 3 one-off events."),
+  def("archive", "headliner", "🎤", "Headliner", "Won 3 one-off events."),
   // Turning up.
   def("attendance", "first-event", "🔌", "Jacked in", "Played a first league (season) event."),
   def("attendance", "five-events", "🔋", "Regular", "Played 5 league events."),
@@ -77,6 +85,15 @@ export const BADGES: readonly BadgeDef[] = [
   ),
   def("results", "comeback", "📈", "Comeback", "Lost round 1 and still made the cut."),
   def("results", "diplomat", "🤝", "Diplomat", "Tied 3 games in one event."),
+  def(
+    "results",
+    "giant-killer",
+    "🗡️",
+    "Giant killer",
+    "Beat the player who led the season board going into the night.",
+  ),
+  def("results", "hat-trick", "🎩", "Hat-trick", "Won 3 games in one night (byes don't count)."),
+  def("results", "first-blood", "🩸", "First blood", "Won your first game (byes don't count)."),
   // Sides.
   def("sides", "corp-10", "🏢", "Middle manager", "Won 10 games as the Corp."),
   def("sides", "corp-25", "🏙️", "Executive", "Won 25 games as the Corp."),
@@ -85,21 +102,22 @@ export const BADGES: readonly BadgeDef[] = [
   def("sides", "runner-25", "💻", "Console cowboy", "Won 25 games as the Runner."),
   def("sides", "runner-50", "👾", "Ghost in the net", "Won 50 games as the Runner."),
   def("sides", "balanced", "⚖️", "Balanced", "Won 10 games with each side."),
+  def("sides", "both-sides", "☯️", "Both sides", "Won as Corp and as Runner on the same night."),
   // Community.
   def("community", "mentor", "🧑‍🏫", "Mentor", "Played against 20 different registered players."),
   def(
-    "community",
+    "archive",
     "reporter",
     "🧾",
     "Reporter",
     "Reported 10 of your own results that the organizer approved.",
   ),
   // One-off events (no league points).
-  def("oneoff", "wildcard", "🃏", "Wildcard", "Played a first one-off event."),
-  def("oneoff", "globetrotter", "🧳", "Globetrotter", "Played 5 one-off events."),
-  def("oneoff", "world-tour", "🌍", "World tour", "Played 10 one-off events."),
-  def("oneoff", "special-guest", "🎟️", "Special guest", "Made the cut at a one-off event."),
-  def("oneoff", "crossover", "🔀", "Crossover", "Played both a league event and a one-off event."),
+  def("archive", "wildcard", "🃏", "Wildcard", "Played a first one-off event."),
+  def("archive", "globetrotter", "🧳", "Globetrotter", "Played 5 one-off events."),
+  def("archive", "world-tour", "🌍", "World tour", "Played 10 one-off events."),
+  def("archive", "special-guest", "🎟️", "Special guest", "Made the cut at a one-off event."),
+  def("archive", "crossover", "🔀", "Crossover", "Played both a league event and a one-off event."),
 ];
 
 const ONE_OFF_LADDER = ["wildcard", "globetrotter", "world-tour"] as const;
@@ -129,6 +147,9 @@ export interface PlayerEventFacts {
   /** Games won as Corp / as Runner, Swiss and cut, byes excluded. */
   corpWins: number;
   runnerWins: number;
+  /** Games lost as Corp / as Runner, byes excluded. */
+  corpLosses: number;
+  runnerLosses: number;
   /** Everyone they played (entrant ids), Swiss and cut, byes excluded. */
   opponents: string[];
 }
@@ -164,6 +185,8 @@ export function playerEventFacts(ev: EventState, nameOf: NameOf): Map<string, Pl
       lostFirstRound: false,
       corpWins: 0,
       runnerWins: 0,
+      corpLosses: 0,
+      runnerLosses: 0,
       opponents: [],
     });
   }
@@ -180,11 +203,15 @@ export function playerEventFacts(ev: EventState, nameOf: NameOf): Map<string, Pl
         fa.cutDraws++;
         fb.cutDraws++;
       }
-      if (cut && w) out.get(w === m.a ? m.b! : m.a)!.cutLosses++;
+      const loserId = w ? (w === m.a ? m.b! : m.a) : null;
+      if (cut && loserId) out.get(loserId)!.cutLosses++;
       if (!w || corp === null) continue;
       const f = out.get(w)!;
       if (w === corp) f.corpWins++;
       else f.runnerWins++;
+      const lf = out.get(loserId!)!;
+      if (loserId === corp) lf.corpLosses++;
+      else lf.runnerLosses++;
     }
   };
 
@@ -242,6 +269,8 @@ export interface BadgeRecord {
   runnerWins: number;
   /** Registered opponents (account ids). */
   opponentIds: readonly string[];
+  /** Beat the season board's leader going into this night (see `beatLeaderIds`). */
+  beatLeader?: boolean;
 }
 
 export interface BadgeContext {
@@ -295,6 +324,11 @@ export function computeBadges(input: PlayerBadgeInput, ctx: BadgeContext): Earne
       if (r.lostFirstRound) earn("comeback", at);
     }
     if (r.undefeated) earn("undefeated-swiss", at);
+    const gameWins = r.corpWins + r.runnerWins;
+    if (gameWins > 0) earn("first-blood", at);
+    if (gameWins >= T.hatTrickWins) earn("hat-trick", at);
+    if (r.corpWins > 0 && r.runnerWins > 0) earn("both-sides", at);
+    if (r.beatLeader) earn("giant-killer", at);
     if (r.draws + r.cutDraws >= T.ties) earn("diplomat", at);
 
     if (r.champion) {
@@ -365,4 +399,47 @@ export function computeBadges(input: PlayerBadgeInput, ctx: BadgeContext): Earne
 
   // Definition order, so every list shows badges the same way.
   return BADGES.filter((b) => earned.has(b.key)).map((b) => ({ key: b.key, eventKey: earned.get(b.key)! }));
+}
+
+/**
+ * Players who beat one of `leaders` (the season board's leader going into the night) while not being
+ * one themselves: a co-leader cannot earn this against another co-leader. Ties and byes do not count.
+ */
+export function beatLeaderIds(ev: EventState, leaders: ReadonlySet<string>): Set<string> {
+  const out = new Set<string>();
+  const check = (m: Match, games: (GameResult | null)[]) => {
+    if (m.b === null) return;
+    for (const g of games) {
+      const w = winnerOf(g, m);
+      if (w === null) continue;
+      const loser = w === m.a ? m.b : m.a;
+      if (leaders.has(loser) && !leaders.has(w)) out.add(w);
+    }
+  };
+  for (const r of ev.rounds) for (const m of r.matches) check(m, swissGames(ev.format, m));
+  for (const r of ev.cut)
+    for (const m of r.matches) check(m, ev.cutFormat === "series" ? [m.g1, m.g2, m.g3 ?? null] : [m.g1]);
+  return out;
+}
+
+/**
+ * How many times a repeatable badge has been earned (one per night it applies to), for the "×N"
+ * on the profile. Badges that are earned once (ladders, season badges) are not in the map.
+ */
+export function badgeTimes(records: readonly BadgeRecord[]): Map<string, number> {
+  const rules: Record<string, (r: BadgeRecord) => boolean> = {
+    "giant-killer": (r) => !!r.beatLeader,
+    "hat-trick": (r) => r.corpWins + r.runnerWins >= BADGE_THRESHOLDS.hatTrickWins,
+    "both-sides": (r) => r.corpWins > 0 && r.runnerWins > 0,
+    "undefeated-swiss": (r) => r.undefeated,
+    diplomat: (r) => r.draws + r.cutDraws >= BADGE_THRESHOLDS.ties,
+    comeback: (r) => r.madeCut && r.lostFirstRound,
+    finalist: (r) => r.madeCut && r.rank <= 2,
+  };
+  const out = new Map<string, number>();
+  for (const [key, applies] of Object.entries(rules)) {
+    const n = records.filter(applies).length;
+    if (n > 0) out.set(key, n);
+  }
+  return out;
 }

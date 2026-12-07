@@ -13,7 +13,7 @@ export async function backfillBadgeFacts(
   db: PrismaClient,
 ): Promise<{ events: number; monthTrophies: number }> {
   const stale = await db.eventRecord.findMany({
-    where: { statsVersion: { lt: 2 }, eventId: { not: null } },
+    where: { statsVersion: { lt: 3 }, eventId: { not: null } },
     distinct: ["eventId"],
     select: { eventId: true },
   });

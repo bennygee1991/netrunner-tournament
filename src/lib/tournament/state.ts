@@ -28,6 +28,7 @@ export interface LoadedEvent {
     seasonName: string;
     oneOff: boolean;
     finale: boolean;
+    ruleset: number;
   };
 }
 
@@ -96,6 +97,7 @@ export function toLoaded(row: EventRow): LoadedEvent {
   };
   if (row.finale) state.pointsMultiplier = FINALE.pointsMultiplier;
   if (row.cutFormat === "SERIES") state.cutFormat = "series";
+  if (row.ruleset === 2) state.ruleset = 2;
   return {
     state,
     version: row.version,
@@ -110,6 +112,7 @@ export function toLoaded(row: EventRow): LoadedEvent {
       seasonName: row.season?.name ?? ONE_OFF_LABEL,
       oneOff: row.seasonId === null,
       finale: row.finale,
+      ruleset: row.ruleset,
     },
   };
 }

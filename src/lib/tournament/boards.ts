@@ -54,8 +54,33 @@ export async function seasonBoards(db: Db | PrismaClient, seasonId: string): Pro
     boards: {
       month1: leaderboard(eventsForBoard(states, "month1"), nameOf),
       month2: leaderboard(eventsForBoard(states, "month2"), nameOf),
-      season: leaderboard(eventsForBoard(states, "season"), nameOf),
+      season: leaderboard(eventsForBoard(states, "season"), nameOf, { byWins: true }),
     },
     nameOf,
   };
+}
+
+/**
+ * Player keys leading the season board going into night `beforeIndex`: rank 1 with more than 0
+ * points, from the season's finished earlier nights. Shared first place gives several leaders.
+ */
+export async function leadersBefore(
+  db: Db | PrismaClient,
+  seasonId: string,
+  beforeIndex: number,
+): Promise<Set<string>> {
+  const rows = await db.event.findMany({
+    where: { seasonId, status: "DONE", index: { lt: beforeIndex } },
+    include: eventInclude,
+    orderBy: { index: "asc" },
+  });
+  const names = new Map<string, string>();
+  const states = rows.map((row) => {
+    const loaded = toLoaded(row);
+    const keyOf = new Map(loaded.entrants.map((e) => [e.id, playerKey(e)]));
+    for (const e of loaded.entrants) names.set(keyOf.get(e.id)!, e.name);
+    return relabel(loaded.state, (id) => keyOf.get(id) ?? id);
+  });
+  const board = leaderboard(states, (key) => names.get(key) ?? "Unknown", { byWins: true });
+  return new Set(board.filter((r) => r.rank === 1 && r.total > 0).map((r) => r.id));
 }

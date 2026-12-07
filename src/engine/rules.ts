@@ -66,3 +66,31 @@ export const ROUND_MINUTES = { single: 45, double: 65, cutMatch: 65, cutDecider:
 
 export const LEAGUE_EVENT = { swissRounds: 3, cutSize: 0 } as const;
 export const FINALE = { pointsMultiplier: 2, swissRounds: 3, cutSize: 4, cutFormat: "series" } as const;
+
+/**
+ * The simplified league night (owner decision, SPEC §14): the format is fixed, so the site works
+ * everything out from the number of players when the night starts.
+ */
+export const NIGHT = {
+  /** Nights in a season. */
+  nights: 4,
+  /** Minutes on the round clock, Swiss and knockout alike. */
+  roundMinutes: 40,
+  /** Season points: for turning up, per win (a bye counts), and for winning the night. */
+  points: { turnUp: 1, win: 1, champion: 3 },
+  /** Players needed for a top 4 knockout; below this a final between the top 2 (3+ players). */
+  topFourFrom: 8,
+} as const;
+
+/** Swiss rounds for a night of `n` players: ceil(log2 n) + 1, at most n - 1 (n even) or n (n odd), at least 1. */
+export function swissRoundsFor(n: number): number {
+  if (n < 2) return 1;
+  const cap = n % 2 === 0 ? n - 1 : n;
+  return Math.max(1, Math.min(Math.ceil(Math.log2(n)) + 1, cap));
+}
+
+/** Knockout size for `n` players: 8+ top 4, 3-7 a final between the top 2, 2 or fewer Swiss only. */
+export function knockoutSizeFor(n: number): 0 | 2 | 4 {
+  if (n >= NIGHT.topFourFrom) return 4;
+  return n >= 3 ? 2 : 0;
+}

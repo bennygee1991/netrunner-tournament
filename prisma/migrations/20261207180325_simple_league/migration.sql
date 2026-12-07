@@ -1,0 +1,8 @@
+-- AlterTable
+ALTER TABLE "Event" ADD COLUMN     "ruleset" INTEGER NOT NULL DEFAULT 1;
+
+-- AlterTable
+ALTER TABLE "EventRecord" ADD COLUMN     "beatLeader" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN     "corpLosses" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN     "eventIndex" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN     "runnerLosses" INTEGER NOT NULL DEFAULT 0;

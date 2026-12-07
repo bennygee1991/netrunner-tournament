@@ -9,7 +9,7 @@ import {
   nextCutRound,
 } from "./cut";
 import { pairRound } from "./pairing";
-import { DEFAULT_CUT_SIZE, defaultSwissRounds } from "./rules";
+import { DEFAULT_CUT_SIZE, defaultSwissRounds, knockoutSizeFor, swissRoundsFor } from "./rules";
 import type { EventState, GameResult, NameOf, Phase, Rng, Round } from "./types";
 
 /** Thrown when an operation is not allowed in the event's current state. */
@@ -53,6 +53,11 @@ export function roundComplete(ev: EventState, round: Round, phase: Phase): boole
   return round.matches.every(
     (m) => m.b === null || (double ? m.g1 !== null && m.g2 !== null : m.g1 !== null),
   );
+}
+
+/** Swiss rounds to balance knockout sides against, for the simplified night only. */
+function nightRounds(ev: EventState): Round[] | undefined {
+  return ev.ruleset === 2 ? ev.rounds : undefined;
 }
 
 function lastRound(rounds: Round[]): Round | undefined {
@@ -125,8 +130,16 @@ export function startSwiss(ev: EventState, nameOf: NameOf, rng: Rng): EventState
   const n = ev.entrants.length;
   if (n < 2) fail("At least 2 entrants are needed to start.");
   const next = clone(ev);
-  if (!next.swissRounds) next.swissRounds = defaultSwissRounds(next.format, n);
-  next.cutSize = effectiveCutSize(next.cutSize, n);
+  if (next.ruleset === 2) {
+    // Simplified night: the format is fixed and worked out from the number of players.
+    next.format = "single";
+    next.cutFormat = "single";
+    next.swissRounds = swissRoundsFor(n);
+    next.cutSize = knockoutSizeFor(n);
+  } else {
+    if (!next.swissRounds) next.swissRounds = defaultSwissRounds(next.format, n);
+    next.cutSize = effectiveCutSize(next.cutSize, n);
+  }
   next.rounds = [];
   next.cut = [];
   next.status = "swiss";
@@ -160,7 +173,9 @@ export function restartRound(ev: EventState, phase: Phase, nameOf: NameOf, rng: 
     next.cut.push(firstCutRound(next, nameOf, rng));
   } else {
     const prev = next.cut[next.cut.length - 1]!;
-    next.cut.push(nextCutRound(next.cut, prev, cutSeeds(next, nameOf), rng, next.cutFormat));
+    next.cut.push(
+      nextCutRound(next.cut, prev, cutSeeds(next, nameOf), rng, next.cutFormat, nightRounds(next)),
+    );
   }
   next.status = "cut";
   return next;
@@ -181,6 +196,18 @@ export function undoRound(ev: EventState, phase: Phase): EventState {
     next.cut = [];
     next.status = "swiss";
   }
+  return next;
+}
+
+/**
+ * "+1 round": when the planned Swiss rounds are all played and reported, plays one more before
+ * the knockout.
+ */
+export function addSwissRound(ev: EventState): EventState {
+  if (ev.status !== "swiss" || nextStep(ev) === "report-results" || ev.rounds.length < (ev.swissRounds ?? 0))
+    fail("An extra round can be added once every planned Swiss round is reported.");
+  const next = clone(ev);
+  next.swissRounds = (ev.swissRounds ?? ev.rounds.length) + 1;
   return next;
 }
 
@@ -243,7 +270,10 @@ export function setResult(ev: EventState, input: ResultInput, nameOf: NameOf, rn
   }
   if (roundComplete(next, r, "cut")) {
     if (r.matches.length === 1) next.status = "done";
-    else next.cut.push(nextCutRound(next.cut, r, cutSeeds(next, nameOf), rng, next.cutFormat));
+    else
+      next.cut.push(
+        nextCutRound(next.cut, r, cutSeeds(next, nameOf), rng, next.cutFormat, nightRounds(next)),
+      );
   }
   return next;
 }

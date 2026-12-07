@@ -1,70 +1,51 @@
 import { describe, expect, it } from "vitest";
-import {
-  DEFAULT_ROUNDS,
-  EVENT_POINTS,
-  FINALE,
-  GAME_POINTS,
-  BADGES,
-  ROUND_MINUTES,
-  byePoints,
-} from "@/engine";
+import { BADGES, GAME_POINTS, NIGHT, swissRoundsFor } from "@/engine";
 import { rulesContent } from "./rules-content";
 
-const text = rulesContent()
+const sections = rulesContent();
+const text = sections
   .flatMap((s) => [s.title, ...s.blocks.flatMap((b) => [b.heading ?? "", ...b.items])])
   .join("\n");
 
 describe("Rules page stays in sync with the engine", () => {
-  it("states game points and bye points from the engine", () => {
+  it("has the four cards, in order", () => {
+    expect(sections.map((s) => s.id)).toEqual(["night", "scoring", "season", "badges"]);
+  });
+
+  it("states game points and the bye rule from the engine", () => {
     expect(text).toContain(`win ${GAME_POINTS.win} · tie ${GAME_POINTS.tie} · loss ${GAME_POINTS.loss}`);
-    expect(text).toContain(`${byePoints("single")} single-sided, ${byePoints("double")} double-sided`);
+    expect(text).toContain("a bye counts as a win");
   });
 
-  it("states the league points table from the engine", () => {
-    for (const [, v] of Object.entries(EVENT_POINTS)) expect(text).toContain(String(v));
-    expect(text).toContain(`champion ${EVENT_POINTS.champion} · finalist ${EVENT_POINTS.finalist}`);
+  it("states the 40-minute clock from the engine", () => {
+    expect(text).toContain(`${NIGHT.roundMinutes}-minute rounds`);
+    expect(NIGHT.roundMinutes).toBe(40);
   });
 
-  it("states default Swiss rounds from the engine", () => {
-    expect(text).toContain(
-      `single-sided ${DEFAULT_ROUNDS.single.below} (${DEFAULT_ROUNDS.single.atOrAbove} with ${DEFAULT_ROUNDS.single.threshold}+ players)`,
-    );
-    expect(text).toContain(
-      `double-sided ${DEFAULT_ROUNDS.double.below} (${DEFAULT_ROUNDS.double.atOrAbove} with ${DEFAULT_ROUNDS.double.threshold}+ players)`,
-    );
+  it("states the season and night scoring from the engine", () => {
+    expect(text).toContain(`A season is ${NIGHT.nights} nights`);
+    expect(text).toContain(`${NIGHT.points.turnUp} point for turning up, ${NIGHT.points.win} per win`);
+    expect(text).toContain(`+${NIGHT.points.champion} for winning the night`);
+    expect(text).toContain("points, then nights won, then total wins");
   });
 
-  it("states the round clock limits from the engine", () => {
-    expect(text).toContain(`${ROUND_MINUTES.single} minutes for a single-sided Swiss round`);
-    expect(text).toContain(`${ROUND_MINUTES.double} minutes for a double-sided round`);
-    expect(text).toContain(`own ${ROUND_MINUTES.cutDecider} minutes`);
+  it("lists the Swiss round formula's results", () => {
+    for (const n of [2, 3, 4, 6, 8, 10]) expect(text).toContain(`${n} players: ${swissRoundsFor(n)}`);
   });
 
-  it("states the season finale rules from the engine", () => {
-    expect(text).toContain(
-      `×${FINALE.pointsMultiplier} league points: champion ${EVENT_POINTS.champion * FINALE.pointsMultiplier}`,
-    );
-    expect(text).toContain(`plays ${FINALE.swissRounds} Swiss rounds, then a top ${FINALE.cutSize} cut`);
-    expect(text).toContain("seeded from its own Swiss standings");
-    expect(text).toContain("The higher seed picks Corp or Runner for game 1");
-    expect(text).toContain("game 3 decides it, with sides set by a coin flip");
-  });
-
-  it("covers every rule area the engine implements", () => {
+  it("explains the knockout and its sides", () => {
     for (const phrase of [
-      "Sides swap for game 2",
-      "higher seed advances",
-      "lowest-ranked player who has not had one",
-      "extended SoS",
-      "never pair the same two players twice",
-      "cannot make the cut",
-      "1 v 8, 4 v 5, 2 v 7, 3 v 6",
-      "halves until it fits",
-      "single elimination",
-      "share a place",
-    ]) {
+      "top 4 play semi-finals and then a final",
+      "a final between the top 2",
+      "whoever has played more Corp tonight plays Runner",
+      "the higher seed goes through",
+      "never play the same person twice",
+    ])
       expect(text).toContain(phrase);
-    }
+  });
+
+  it("lists every badge straight from BADGES", () => {
     for (const b of BADGES) expect(text).toContain(`${b.label}: ${b.description}`);
+    for (const key of ["Giant killer", "Hat-trick", "Both sides", "First blood"]) expect(text).toContain(key);
   });
 });

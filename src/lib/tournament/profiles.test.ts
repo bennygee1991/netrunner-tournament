@@ -144,7 +144,7 @@ describe.skipIf(!hasTestDb)("leaderboards and profiles (database)", () => {
     await playEvent(events[0]!.id, ["Ada", "Bob", "Cyd", "Dee"], "Ada");
     const fresh = await db.eventRecord.findFirstOrThrow({ where: { playerName: "Ada" } });
     expect(fresh).toMatchObject({
-      statsVersion: 2,
+      statsVersion: 3,
       eventKey: events[0]!.id,
       seasonId: s.seasonId,
       madeCut: false,
@@ -156,7 +156,7 @@ describe.skipIf(!hasTestDb)("leaderboards and profiles (database)", () => {
     await db.event.update({ where: { id: events[0]!.id }, data: { finale: true } });
     expect(await backfillBadgeFacts(db)).toEqual({ events: 1, monthTrophies: 0 });
     const filled = await db.eventRecord.findFirstOrThrow({ where: { playerName: "Ada" } });
-    expect(filled).toMatchObject({ statsVersion: 2, finale: true });
+    expect(filled).toMatchObject({ statsVersion: 3, finale: true });
     expect(filled.corpWins + filled.runnerWins).toBe(2);
     expect(await db.trophy.count({ where: { kind: "finale-champion", playerName: "Ada" } })).toBe(1);
 

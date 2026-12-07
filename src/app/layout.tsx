@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { SiteHeader } from "@/components/site-header";
+import { TabBar } from "@/components/tab-bar";
 import { readPrefs } from "@/lib/auth/accounts";
 import { getCurrentUser } from "@/lib/auth/server";
 import { THEME_COLOR } from "@/lib/themes";
@@ -40,12 +41,13 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           Skip to content
         </a>
         <SiteHeader user={user} />
-        <main id="main" className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">
+        <main id="main" className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 pb-24">
           {children}
         </main>
-        <footer className="border-t border-border px-4 py-4 text-center font-mono text-xs text-muted">
+        <footer className="border-t border-border px-4 py-4 pb-20 text-center font-mono text-xs text-muted">
           Netrunner Circuit · fan-run league · not affiliated with Null Signal Games
         </footer>
+        <TabBar signedIn={!!user} admin={user?.role === "ADMIN"} />
       </body>
     </html>
   );

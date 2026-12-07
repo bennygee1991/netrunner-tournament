@@ -28,15 +28,11 @@ test("the players directory sorts and searches", async ({ page }) => {
   await expect(page.getByText("No players found.")).toBeVisible();
 });
 
-test("the hall of champions lists event champions and milestones", async ({ page }) => {
-  // event-flow.spec.ts finished "Kickoff Clash" earlier in the run.
+test("old trophy and event URLs redirect to the new tabs", async ({ page }) => {
   await page.goto("/trophies");
-  await expect(page.getByRole("heading", { level: 1, name: "Hall of champions" })).toBeVisible();
-  await expect(page.getByText("⭐ Kickoff Clash")).toBeVisible();
-  await expect(page.getByRole("list", { name: "Jacked in holders" })).toBeAttached(); // may be folded
-  await page.goto("/leaderboards");
-  await page.getByRole("link", { name: "Hall of champions" }).click();
-  await expect(page).toHaveURL("/trophies");
+  await expect(page).toHaveURL(/\/leaderboards$/);
+  await page.goto("/events");
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test("bios are public but emails never appear on public pages", async ({ page }) => {
@@ -55,5 +51,5 @@ test("bios are public but emails never appear on public pages", async ({ page })
     expect(await page.content(), `${path} leaks the email`).not.toContain(email);
   }
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-  await expect(page.getByRole("heading", { name: /Trophy cabinet/i })).toBeVisible();
+  await expect(page.getByText(/Badges · \d+ of \d+/)).toBeVisible();
 });

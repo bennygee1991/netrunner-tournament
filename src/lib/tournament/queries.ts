@@ -119,6 +119,9 @@ export interface EventView {
     notes: string | null;
     finale: boolean;
     cutFormat: "SINGLE" | "SERIES";
+    ruleset: number;
+    /** Last change (when a night was finished, for the winner toast). */
+    updatedAt: Date;
   };
   nextStep: ReturnType<typeof nextStep>;
   standings: Standing[];
@@ -209,6 +212,8 @@ export async function getEventView(db: PrismaClient, eventId: string): Promise<E
       notes: row.notes,
       finale: row.finale,
       cutFormat: row.cutFormat,
+      ruleset: row.ruleset,
+      updatedAt: row.updatedAt,
     },
     nextStep: nextStep(state),
     standings: state.status === "signup" ? [] : standings(state, nameOf),

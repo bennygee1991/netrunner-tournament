@@ -1,4 +1,11 @@
-import { BADGES, type BadgeGroup, type BadgeRecord, type EarnedBadge, computeBadges } from "@/engine";
+import {
+  BADGES,
+  type BadgeGroup,
+  type BadgeRecord,
+  type EarnedBadge,
+  badgeTimes,
+  computeBadges,
+} from "@/engine";
 import { z } from "zod";
 import type { PrismaClient } from "@/generated/prisma/client";
 
@@ -19,8 +26,8 @@ export const BADGE_GROUPS: { group: BadgeGroup; label: string }[] = [
   { group: "attendance", label: "Turning up" },
   { group: "results", label: "Playing well" },
   { group: "sides", label: "Corp and Runner" },
-  { group: "oneoff", label: "One-off events" },
   { group: "community", label: "Community" },
+  { group: "archive", label: "Archive" },
 ];
 
 /** Keys a player may feature next to their name: any badge, or a stored trophy kind they hold. */
@@ -38,6 +45,8 @@ export function iconOf(key: string): { icon: string; label: string } | null {
 export interface BadgeSummary {
   /** Earned badges per account (accounts only; walk-ins have no permanent identity). */
   byUser: Map<string, EarnedBadge[]>;
+  /** Repeatable badges: how many nights each was earned, per account. */
+  timesByUser: Map<string, Map<string, number>>;
   /** Active accounts holding each badge. */
   holders: Map<string, string[]>;
   /** Active accounts with at least one finished event (the rarity denominator). */
@@ -70,6 +79,7 @@ export async function loadBadges(db: PrismaClient): Promise<BadgeSummary> {
         runnerWins: true,
         opponentIds: true,
         oneOff: true,
+        beatLeader: true,
       },
     }),
     db.trophy.groupBy({
@@ -104,11 +114,15 @@ export async function loadBadges(db: PrismaClient): Promise<BadgeSummary> {
   const titlesBy = new Map(titles.map((t) => [t.userId!, t._count._all]));
 
   const byUser = new Map<string, EarnedBadge[]>();
+  const timesByUser = new Map<string, Map<string, number>>();
   const holders = new Map<string, string[]>(BADGES.map((b) => [b.key, []]));
   let players = 0;
   for (const u of users) {
     const recs = byUserRecords.get(u.id) ?? [];
-    if (recs.length) players++;
+    if (recs.length) {
+      players++;
+      timesByUser.set(u.id, badgeTimes(recs));
+    }
     const earned = computeBadges(
       { records: recs, seasonTitles: titlesBy.get(u.id) ?? 0, reportsApproved: u.reportsApproved },
       { eventOrder, seasonOrder },
@@ -117,7 +131,7 @@ export async function loadBadges(db: PrismaClient): Promise<BadgeSummary> {
     byUser.set(u.id, earned);
     for (const b of earned) holders.get(b.key)!.push(u.id);
   }
-  return { byUser, holders, players };
+  return { byUser, timesByUser, holders, players };
 }
 
 /** "Held by 3 of 40 players" style rarity. */

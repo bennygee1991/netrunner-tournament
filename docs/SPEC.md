@@ -23,6 +23,9 @@ Admin: `/admin` (dashboard), `/admin/season`, `/admin/events/[id]` (run the even
 - Admin can rename a runner name (to fix typos), disable an account, or delete it (anonymize results).
 
 ## 4. Tournament engine (pure TS, fully tested)
+
+> **Superseded by §14 (Dec 2026)** — the §4 defaults below (formats, rounds by format, series cuts) still describe `ruleset` 1, kept so old results and tests keep working. New nights use the fixed format in §14.
+
 Port from `reference/prototype.html`. Behaviours to preserve:
 
 **Season**: 2 months, 4 events, one every 2 weeks. Events 1-2 are Month 1, events 3-4 are Month 2.
@@ -111,6 +114,9 @@ public, so say "taken"), security headers, admin routes behind role check in mid
 - **No email**: no notifications and no email password reset. Password resets are admin-only.
 
 ## 10. League season format (owner decisions, 2026-10-04)
+
+> **Superseded by §14 (Dec 2026)** — months, the finale and doubled points are gone; a season is 4 nights.
+
 - Events 1-3: Swiss only, 3 rounds, points per win, no cut.
 - Event 4, the **Season finale**: 3 Swiss rounds, then a top 4 cut seeded from its own Swiss
   standings; league points doubled on the Month 2 and Season boards. (This replaces the earlier
@@ -123,6 +129,9 @@ public, so say "taken"), security headers, admin routes behind role check in mid
   starts (cut size, cut format, rounds, finale flag).
 
 ## 11. Trophies and badges (owner decision, 2026-10-04)
+
+> **Superseded by §14 (Dec 2026)** — one-off parts (Headliner, Wildcard, Globetrotter and the Reporter badge) are no longer awarded; holders keep them under "Archive". Month champion trophies are no longer awarded.
+
 - Playing-based only; no organizer-given awards. Definitions live in `src/engine/badges.ts`
   (unit-tested) and the Rules page lists them from there.
 - Stored trophies (written when won): season podium and Month 1/Month 2 champions at archive;
@@ -138,6 +147,9 @@ public, so say "taken"), security headers, admin routes behind role check in mid
   Players see their locked badges on their own profile and feature up to 3 next to their name.
 
 ## 12. One-off events and the round clock (owner decisions, 2026-10-04)
+
+> **Superseded by §14 (Dec 2026)** — one-off events are retired from the UI (existing data is kept); the 40-minute clock is kept and starts by itself.
+
 - **One-off events**: created by the organizer outside any season with the same format toggles
   (single/double-sided Swiss, rounds, cut size, cut format). No league points; results are kept on
   profiles. Trophy: One-off champion. Badges: Wildcard (1), Globetrotter (5), World tour (10),
@@ -165,3 +177,20 @@ public, so say "taken"), security headers, admin routes behind role check in mid
   (same values, plus an optional `--bg-fx` backdrop), add it to the list in `tests/e2e/p-themes.spec.ts`,
   run the tests. Avatars keep their own fixed colours so a player looks the same
   to everyone.
+
+## 14. Simplified league (owner decision, Dec 2026)
+
+"Pick up and go": one night at a time, no setup screens. Existing accounts, results, badges and trophies are kept; the database change is additive only.
+
+- **Nav:** four tabs: Tonight `/`, Board `/leaderboards`, Me `/account` (or `/login`), Rules `/rules`; admins also get an Admin link. `/events` redirects to `/`, `/trophies` to `/leaderboards`. `/events/[id]` and `/players/[runnerName]` remain.
+- **Season:** 4 nights, no months, no finale, no doubled points. Nights are opened one at a time. "Season N" is created automatically. The organizer ends a season with **Start Season N+1** (after night 4) or **End season now** (two taps, audited); the board is archived into the Hall of Fame and the podium gets season trophies.
+- **Night points** (`src/engine/points.ts`): 1 for turning up + 1 per win (a bye counts) + 3 for winning the night.
+- **Board:** ranked by points, then nights won, then total wins, then name; equal on all three shares a rank. Columns: #, Player (🏆 per night won), Nights, Wins, Pts.
+- **Night flow:** the organizer opens check-in (date, optional start time and venue); players tap **I'm in**; the organizer ticks who is here (guests can be typed in) and taps **Start the night** (at least 2 players). Format is fixed: single-sided Swiss with min(ceil(log2 n)+1, n even ? n−1 : n) rounds (at least 1), then top 4 with 8+ players, a final with 3–7, none with 2. Knockout games are single games; a tied knockout game advances the higher seed. Knockout sides: more Corp games tonight plays Runner, level is random. Swiss pairing is unchanged.
+- **Clock:** 40-minute rounds, started automatically when a round is paired; Restart clock and +5 min.
+- **Organizer buttons:** Pair round N, Play top 4 / Play the final, Finish night, +1 round, Undo round (two taps), Cancel night (two taps). **Reopen night** only on the most recent finished night.
+- **Removed from the UI:** Restart round, Repair, Reset event, per-event format fields, one-off creation, player-reported results and the approval queue (their data is kept), the flowchart, the season wizard and prizes.
+- **Badges:** all existing ones are kept; new: Giant killer 🗡️, Hat-trick 🎩, Both sides ☯️, First blood 🩸.
+- **Admin:** Players, Audit log, Backup download, Guides, Danger zone (Reset everything, typed `RESET`).
+- **Data:** `Event.ruleset` (1 = original, 2 = simplified) and extra `EventRecord` columns; nothing is dropped. Legacy events that have entrants, sign-ups or results are never deleted automatically: opening a night lists them and stops.
+

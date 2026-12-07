@@ -54,6 +54,13 @@ export interface EventState {
    * and a coin flip sets sides for a deciding game 3 if the match is level.
    */
   cutFormat?: CutFormat;
+  /**
+   * Rule set. 1 (default) is the original league format. 2 is the simplified "pick up and go"
+   * night (SPEC §14): single-sided Swiss, rounds and knockout size set from the player count when
+   * the night starts, knockout sides balanced over the whole night, points 1 + wins + 3 for the
+   * night's winner.
+   */
+  ruleset?: 1 | 2;
 }
 
 export type CutFormat = "single" | "series";

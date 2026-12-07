@@ -22,12 +22,23 @@ export async function playerSignUp(db: PrismaClient, userId: string, eventId: un
   if (!event || (event.season && event.season.status !== "ACTIVE"))
     return { ok: false, error: "Event not found." };
   if (event.status !== "SIGNUP") return { ok: false, error: "Sign-ups for this event are closed." };
-  await db.signup.upsert({
-    where: { eventId_userId: { eventId: event.id, userId } },
-    create: { eventId: event.id, userId },
-    update: {},
+  await db.$transaction(async (tx) => {
+    await tx.signup.upsert({
+      where: { eventId_userId: { eventId: event.id, userId } },
+      create: { eventId: event.id, userId },
+      update: {},
+    });
+    // Nights: signing up ticks you in on the organizer's check-in screen straight away.
+    if (event.ruleset === 2) {
+      await tx.entrant.upsert({
+        where: { eventId_userId: { eventId: event.id, userId } },
+        create: { eventId: event.id, userId },
+        update: {},
+      });
+      await tx.event.update({ where: { id: event.id }, data: { version: { increment: 1 } } });
+    }
   });
-  return { ok: true, message: `You're signed up for ${event.name}.` };
+  return { ok: true, message: `You're in for ${event.name}.` };
 }
 
 /** A player withdraws before the event starts (also removes them from the entrants if approved). */

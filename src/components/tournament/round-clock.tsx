@@ -15,7 +15,7 @@ function subscribe(onTick: () => void) {
 const nowSecond = () => Math.floor(Date.now() / 1000);
 const serverNow = () => null;
 
-function useNow(): number | null {
+export function useNow(): number | null {
   const s = useSyncExternalStore(subscribe, nowSecond, serverNow);
   return s === null ? null : s * 1000;
 }
