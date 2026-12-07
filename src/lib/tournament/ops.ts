@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   EngineError,
+  addSwissRound,
   type EventState,
   dropEntrant,
   finishEvent,
@@ -20,6 +21,7 @@ import {
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { type Actor, audit } from "../audit";
 import { ConflictError, ServiceError } from "./errors";
+import { currentRoundKey, startedClocks } from "./clock-ops";
 import { clearOutcome, recordOutcome } from "./records";
 import { pruneReports } from "./reports";
 import { type LoadedEvent, loadEvent, saveEvent } from "./state";
@@ -49,6 +51,16 @@ export async function runEventOp(
         throw new ConflictError();
       const next = op(loaded);
       await saveEvent(tx, id.data, loaded.version, next);
+      // Simplified nights: the 40-minute clock starts by itself when a round is paired.
+      if (loaded.event.ruleset === 2) {
+        const key = currentRoundKey(next);
+        if (key && key !== currentRoundKey(loaded.state)) {
+          await tx.event.update({
+            where: { id: id.data },
+            data: { clockJson: JSON.parse(JSON.stringify(startedClocks(key))) },
+          });
+        }
+      }
       // Player reports only make sense for games still open in the current pairings.
       await pruneReports(tx, id.data, next);
       const wasDone = loaded.state.status === "done";
@@ -255,6 +267,37 @@ export function opUndoRound(
 
 export function opReopen(db: PrismaClient, actor: Actor, eventId: unknown, version?: unknown) {
   return runEventOp(db, actor, eventId, "event.reopen", (l) => reopenEvent(l.state), undefined, version);
+}
+
+/** "+1 round": one more Swiss round once the planned rounds are all reported. */
+export function opAddRound(db: PrismaClient, actor: Actor, eventId: unknown, version?: unknown) {
+  return runEventOp(
+    db,
+    actor,
+    eventId,
+    "event.add_round",
+    (l) => addSwissRound(l.state),
+    (_l, next) => ({ swissRounds: next.swissRounds }),
+    version,
+  );
+}
+
+/**
+ * Reopens a finished night, but only the most recent one of its season (reopening an earlier night
+ * would change a season board that later nights already built on).
+ */
+export async function opReopenNight(db: PrismaClient, actor: Actor, eventId: unknown) {
+  const id = z.string().min(1).max(64).safeParse(eventId);
+  if (!id.success) return { ok: false as const, error: "Event not found." };
+  const event = await db.event.findUnique({ where: { id: id.data } });
+  if (!event?.seasonId) return { ok: false as const, error: "Night not found." };
+  const later = await db.event.count({
+    where: { seasonId: event.seasonId, OR: [{ index: { gt: event.index } }, { date: { gt: event.date } }] },
+  });
+  if (later > 0) {
+    return { ok: false as const, error: "Only the most recent night can be reopened." };
+  }
+  return opReopen(db, actor, id.data);
 }
 
 /** Reset a single event back to sign-up (keeps entrants). Requires typing the event name. */

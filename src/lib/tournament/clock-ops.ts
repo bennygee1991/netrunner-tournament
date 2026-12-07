@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type EventState, ROUND_MINUTES, needsDecider } from "@/engine";
+import { type EventState, NIGHT, ROUND_MINUTES, needsDecider } from "@/engine";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { type Actor, audit } from "../audit";
 import { type Clock, applyClockOp, readClocks } from "../clock";
@@ -14,6 +14,8 @@ export function currentRoundKey(state: EventState): string | null {
 
 /** Minutes on the round clock: Swiss 45 single-sided / 65 double-sided; cut 65 per series match (45 single game). */
 export function roundLimit(state: EventState): number {
+  // Simplified nights: 40 minutes for every round.
+  if (state.ruleset === 2) return NIGHT.roundMinutes;
   if (state.status === "cut")
     return state.cutFormat === "series" ? ROUND_MINUTES.cutMatch : ROUND_MINUTES.cutSingle;
   return state.format === "double" ? ROUND_MINUTES.double : ROUND_MINUTES.single;
@@ -28,6 +30,11 @@ export interface ClockView {
 }
 
 /** Clock data for the event pages, or null when no round is running. */
+/** A fresh running clock for `key`, used when a round is paired on a simplified night. */
+export function startedClocks(key: string, now = new Date()) {
+  return { round: key, main: { startedAt: now.toISOString(), pausedAt: null, addedSec: 0 }, deciders: {} };
+}
+
 export function clockView(state: EventState, raw: unknown): ClockView | null {
   const key = currentRoundKey(state);
   if (!key) return null;
@@ -39,7 +46,7 @@ export function clockView(state: EventState, raw: unknown): ClockView | null {
 const input = z.object({
   target: z.enum(["round", "decider"]),
   match: z.coerce.number().int().min(0).max(500).optional(),
-  op: z.enum(["start", "pause", "resume", "add", "reset"]),
+  op: z.enum(["start", "pause", "resume", "add", "add5", "restart", "reset"]),
 });
 
 type Result = { ok: true; message?: string } | { ok: false; error: string };
@@ -82,7 +89,7 @@ export async function opClock(
       where: { id: id.data },
       data: { clockJson: JSON.parse(JSON.stringify(clocks)) },
     });
-    if (op === "start" || op === "reset") {
+    if (op === "start" || op === "reset" || op === "restart") {
       await audit(tx, actor, "event.clock", { eventId: id.data, round: key, target, match, op });
     }
   });

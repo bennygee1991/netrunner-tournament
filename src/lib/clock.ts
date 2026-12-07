@@ -39,7 +39,7 @@ export function readClocks(raw: unknown, round: string): RoundClocks {
   return parsed.success && parsed.data.round === round ? parsed.data : { round, main: null, deciders: {} };
 }
 
-export type ClockOp = "start" | "pause" | "resume" | "add" | "reset";
+export type ClockOp = "start" | "pause" | "resume" | "add" | "add5" | "restart" | "reset";
 
 /** Applies an organizer action: the new clock, null when reset, or undefined when it does not apply (e.g. pausing a stopped clock). */
 export function applyClockOp(clock: Clock | null, op: ClockOp, now: Date): Clock | null | undefined {
@@ -60,6 +60,10 @@ export function applyClockOp(clock: Clock | null, op: ClockOp, now: Date): Clock
     }
     case "add":
       return clock ? { ...clock, addedSec: clock.addedSec + 60 } : undefined;
+    case "add5":
+      return clock ? { ...clock, addedSec: clock.addedSec + 300 } : undefined;
+    case "restart":
+      return { startedAt: iso, pausedAt: null, addedSec: 0 };
     case "reset":
       return clock ? null : undefined;
   }
