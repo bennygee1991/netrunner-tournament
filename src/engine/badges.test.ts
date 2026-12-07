@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { BADGES, type BadgeRecord, beatLeaderIds, computeBadges, playerEventFacts } from "./badges";
+import {
+  BADGES,
+  type BadgeRecord,
+  badgeTimes,
+  beatLeaderIds,
+  computeBadges,
+  playerEventFacts,
+} from "./badges";
 import { newEvent } from "./event";
 import { byId, match, round } from "./test-helpers";
 
@@ -364,5 +371,20 @@ describe("beatLeaderIds (Giant killer)", () => {
       rounds: [round(match("x", "lead", "D"), match("y", null))],
     });
     expect(beatLeaderIds(tie, new Set(["lead"])).size).toBe(0);
+  });
+});
+
+describe("badgeTimes (the ×N on a badge)", () => {
+  it("counts the nights a repeatable badge applied", () => {
+    const times = badgeTimes([
+      rec({ eventKey: "e1", corpWins: 2, runnerWins: 1, beatLeader: true }),
+      rec({ eventKey: "e2", corpWins: 1, runnerWins: 1 }),
+      rec({ eventKey: "e3", corpWins: 3, runnerWins: 0, beatLeader: true, undefeated: true }),
+    ]);
+    expect(times.get("hat-trick")).toBe(2);
+    expect(times.get("both-sides")).toBe(2);
+    expect(times.get("giant-killer")).toBe(2);
+    expect(times.get("undefeated-swiss")).toBe(1);
+    expect(times.has("diplomat")).toBe(false);
   });
 });

@@ -6,7 +6,10 @@ import { requireUser } from "@/lib/auth/server";
 import { db } from "@/lib/db";
 import { formatDate } from "@/lib/format";
 import { FEATURED_MAX, heldKeys, iconOf } from "@/lib/tournament/badges";
-import { formatDay } from "@/lib/tournament/dates";
+import { getSeasonProgress } from "@/lib/tournament/night";
+import { finishLabel, getProfile } from "@/lib/tournament/profiles";
+import { BadgeGrid } from "@/components/profile/badge-grid";
+import { ImIn } from "@/components/night/im-in";
 import { FeaturedForm } from "./featured-form";
 import { DeleteAccountForm } from "./delete-account";
 import { ProfileForm } from "./profile-form";
@@ -30,16 +33,11 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
     },
   });
   const featurable = (await heldKeys(db, sessionUser.id)).map((key) => ({ key, ...iconOf(key)! }));
-  const records = await db.eventRecord.findMany({
-    where: { userId: sessionUser.id },
-    orderBy: [{ eventDate: "desc" }, { createdAt: "desc" }],
-    take: 10,
-  });
-  const signups = await db.signup.findMany({
-    where: { userId: sessionUser.id },
-    include: { event: { select: { id: true, name: true, date: true, status: true } } },
-    orderBy: { event: { date: "asc" } },
-  });
+  const [profile, progress] = await Promise.all([getProfile(db, user.runnerName), getSeasonProgress(db)]);
+  const openNight = progress?.open?.status === "SIGNUP" && progress.open.ruleset === 2 ? progress.open : null;
+  const signedUp = openNight
+    ? !!(await db.signup.findFirst({ where: { eventId: openNight.id, userId: sessionUser.id } }))
+    : false;
 
   return (
     <>
@@ -49,17 +47,38 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
       )}
       {sp.changed && <FormMessage tone="ok">Password changed.</FormMessage>}
 
+      {profile && (
+        <Card tone="magenta">
+          <p className="mb-1 font-mono text-sm text-muted">
+            Member since {formatDate(user.createdAt)}{" "}
+            {user.role === "ADMIN" && <Badge tone="cyan">Admin</Badge>}
+          </p>
+          <p className="mb-3 font-mono text-sm">
+            {profile.stats.events} night{profile.stats.events === 1 ? "" : "s"} · {profile.stats.record.w}-
+            {profile.stats.record.l}-{profile.stats.record.t}
+            {profile.standing &&
+              ` · ${profile.standing.seasonName}: ${finishLabel(profile.standing.rank, "")} · ${profile.standing.total} pts`}
+          </p>
+          <p className="mb-4 font-mono text-sm">
+            <Link className={buttonStyles.link} href={`/players/${encodeURIComponent(user.runnerName)}`}>
+              View public profile
+            </Link>
+          </p>
+          <BadgeGrid badges={profile.grid} />
+        </Card>
+      )}
+
+      {openNight && (
+        <ImIn
+          eventId={openNight.id}
+          runnerName={user.runnerName}
+          isIn={signedUp}
+          nightName={openNight.name}
+        />
+      )}
+
       <Card>
-        <CardTitle>Profile</CardTitle>
-        <p className="mb-1 font-mono text-sm text-muted">
-          Member since {formatDate(user.createdAt)}{" "}
-          {user.role === "ADMIN" && <Badge tone="cyan">Admin</Badge>}
-        </p>
-        <p className="mb-4 font-mono text-sm">
-          <Link className={buttonStyles.link} href={`/players/${encodeURIComponent(user.runnerName)}`}>
-            View public profile
-          </Link>
-        </p>
+        <CardTitle>Theme, avatar and bio</CardTitle>
         <ProfileForm
           theme={readPrefs(user.prefs).theme}
           email={user.email ?? ""}
@@ -74,55 +93,8 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
         <FeaturedForm options={featurable} selected={user.featuredBadges} max={FEATURED_MAX} />
       </Card>
 
-      <Card tone="magenta">
-        <CardTitle>My sign-ups</CardTitle>
-        {signups.length === 0 ? (
-          <p className="text-muted">You have not signed up for any events yet.</p>
-        ) : (
-          <ul className="space-y-2">
-            {signups.map((s) => (
-              <li key={s.id} className="flex items-center justify-between gap-2">
-                <Link href={`/events/${s.event.id}`} className="font-semibold hover:text-cyan">
-                  {s.event.name}
-                </Link>
-                <span className="font-mono text-sm text-muted">{formatDay(s.event.date)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-
-      <Card tone="warn">
-        <CardTitle>My results</CardTitle>
-        {records.length === 0 ? (
-          <p className="text-muted">Your event results and trophies will show here after your first event.</p>
-        ) : (
-          <>
-            <ul className="mb-3 divide-y divide-border">
-              {records.map((r) => (
-                <li key={r.id} className="flex items-center justify-between gap-2 py-2">
-                  <span>
-                    <span className="block font-semibold">{r.eventName}</span>
-                    <span className="block font-mono text-xs text-muted">
-                      {formatDay(r.eventDate)} · {r.wins}-{r.draws}-{r.losses}
-                    </span>
-                  </span>
-                  <span className="text-right font-mono text-sm">
-                    <span className="block">{r.placing}</span>
-                    <span className="block text-cyan">{r.oneOff ? "one-off" : `+${r.points}`}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <Link className={buttonStyles.link} href={`/players/${encodeURIComponent(user.runnerName)}`}>
-              Trophies and full history on your profile
-            </Link>
-          </>
-        )}
-      </Card>
-
       <Card>
-        <CardTitle>Security</CardTitle>
+        <CardTitle>Password</CardTitle>
         <Link href="/account/password" className={buttonStyles.secondary}>
           Change password
         </Link>

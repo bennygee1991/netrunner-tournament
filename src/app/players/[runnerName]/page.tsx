@@ -2,13 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Avatar } from "@/components/avatar";
+import { BadgeGrid } from "@/components/profile/badge-grid";
 import { Badge, Card, CardTitle, PageTitle } from "@/components/ui";
-import { getCurrentUser } from "@/lib/auth/server";
 import { db } from "@/lib/db";
-import { BADGE_GROUPS, iconOf } from "@/lib/tournament/badges";
+import { iconOf } from "@/lib/tournament/badges";
 import { formatDate } from "@/lib/format";
-import { formatDay } from "@/lib/tournament/dates";
-import { getProfile } from "@/lib/tournament/profiles";
+import { finishLabel, getProfile } from "@/lib/tournament/profiles";
 
 function decode(raw: string): string {
   try {
@@ -22,18 +21,19 @@ export async function generateMetadata({ params }: PageProps<"/players/[runnerNa
   return { title: decode((await params).runnerName) || "Player" };
 }
 
-function rarityLine(held: number, of: number): string {
-  if (!of) return "";
-  const pct = Math.round((held / of) * 100);
-  return `Held by ${held} of ${of} player${of === 1 ? "" : "s"} (${pct}%)`;
-}
-
 export default async function PlayerPage({ params }: PageProps<"/players/[runnerName]">) {
   const name = decode((await params).runnerName);
-  const [profile, viewer] = await Promise.all([name ? getProfile(db, name) : null, getCurrentUser()]);
+  const profile = name ? await getProfile(db, name) : null;
   if (!profile) notFound();
-  const { user, stats, cabinet, badges, locked, featured, standing, records } = profile;
-  const own = viewer?.id === user.id;
+  const { user, stats, grid, featured, standing, recent, cabinet } = profile;
+  const live = new Set(
+    (
+      await db.event.findMany({
+        where: { id: { in: recent.flatMap((r) => (r.eventId ? [r.eventId] : [])) } },
+        select: { id: true },
+      })
+    ).map((e) => e.id),
+  );
 
   return (
     <>
@@ -59,16 +59,33 @@ export default async function PlayerPage({ params }: PageProps<"/players/[runner
       )}
       {user.bio && <p className="mb-4 whitespace-pre-line">{user.bio}</p>}
 
-      <Card tone="warn">
-        <CardTitle>Trophy cabinet</CardTitle>
-        <p className="mb-3 text-sm">
-          <Link href="/trophies" className="text-cyan underline">
-            See every trophy in the Hall of champions
-          </Link>
-        </p>
-        {cabinet.length === 0 ? (
-          <p className="text-muted">No trophies yet. Play an event to earn the first one.</p>
-        ) : (
+      <section aria-label="Stats" className="mb-4">
+        <dl className="grid grid-cols-2 gap-2 text-center font-mono sm:grid-cols-3">
+          {[
+            ["Nights", String(stats.events)],
+            ["Record W-L-T", `${stats.record.w}-${stats.record.l}-${stats.record.t}`],
+            ["Best finish", stats.bestFinish ?? "–"],
+            ["As Corp W-L", `${stats.asCorp.w}-${stats.asCorp.l}`],
+            ["As Runner W-L", `${stats.asRunner.w}-${stats.asRunner.l}`],
+            ["Nights won", String(stats.titles)],
+          ].map(([k, v]) => (
+            <div key={k} className="rounded border border-border bg-surface p-2">
+              <dt className="text-[11px] text-muted uppercase">{k}</dt>
+              <dd className="text-xl text-cyan">{v}</dd>
+            </div>
+          ))}
+        </dl>
+        {standing && (
+          <p className="mt-3 text-center font-mono text-sm">
+            {standing.seasonName}: <span className="text-cyan">{finishLabel(standing.rank, "")}</span> ·{" "}
+            {standing.total} pts
+          </p>
+        )}
+      </section>
+
+      {cabinet.length > 0 && (
+        <Card tone="warn">
+          <CardTitle>Trophies</CardTitle>
           <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2" aria-label="Trophies">
             {cabinet.map((t, i) => (
               <li key={`${t.kind}-${i}`} className="flex items-center gap-3 rounded border border-border p-2">
@@ -82,112 +99,40 @@ export default async function PlayerPage({ params }: PageProps<"/players/[runner
               </li>
             ))}
           </ul>
-        )}
-      </Card>
+        </Card>
+      )}
 
       <Card tone="magenta">
-        <CardTitle>Badges</CardTitle>
-        {badges.length === 0 ? (
-          <p className="text-muted">No badges yet. Play an event to earn the first one.</p>
-        ) : (
-          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2" aria-label="Badges">
-            {badges.map((b) => (
-              <li key={b.key} className="flex items-center gap-3 rounded border border-border p-2">
-                <span className="text-2xl" aria-hidden>
-                  {b.icon}
-                </span>
-                <span className="min-w-0">
-                  <span className="block font-semibold">{b.label}</span>
-                  <span className="block text-xs text-muted">{b.earnedAt ?? b.description}</span>
-                  <span className="block font-mono text-[11px] text-muted">{rarityLine(b.held, b.of)}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {own && locked.length > 0 && (
-          <details className="mt-4">
-            <summary className="cursor-pointer font-mono text-sm text-cyan">
-              Still to unlock ({locked.length})
-            </summary>
-            <p className="mt-2 mb-2 text-xs text-muted">Only you see this list.</p>
-            {BADGE_GROUPS.map(({ group, label }) => {
-              const list = locked.filter((b) => b.group === group);
-              if (!list.length) return null;
-              return (
-                <section key={group} className="mb-3">
-                  <h3 className="mb-1 font-mono text-xs tracking-widest text-muted uppercase">{label}</h3>
-                  <ul className="space-y-1" aria-label={`Locked: ${label}`}>
-                    {list.map((b) => (
-                      <li key={b.key} className="flex items-center gap-2 text-sm text-muted">
-                        <span className="opacity-50 grayscale" aria-hidden>
-                          {b.icon}
-                        </span>
-                        <span>
-                          <span className="font-semibold">{b.label}</span>: {b.description}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              );
-            })}
-          </details>
-        )}
+        <BadgeGrid badges={grid} />
       </Card>
 
       <Card>
-        <CardTitle>Stats</CardTitle>
-        <dl className="grid grid-cols-3 gap-3 text-center font-mono">
-          <div>
-            <dt className="text-[11px] text-muted uppercase">Events</dt>
-            <dd className="text-2xl text-cyan">{stats.events}</dd>
-          </div>
-          <div>
-            <dt className="text-[11px] text-muted uppercase">Event wins</dt>
-            <dd className="text-2xl text-cyan">{stats.titles}</dd>
-          </div>
-          <div>
-            <dt className="text-[11px] text-muted uppercase">League pts</dt>
-            <dd className="text-2xl text-cyan">{stats.leaguePoints}</dd>
-          </div>
-          <div className="col-span-3">
-            <dt className="text-[11px] text-muted uppercase">Swiss games W-D-L</dt>
-            <dd className="text-lg">
-              {stats.wins}-{stats.draws}-{stats.losses}
-            </dd>
-          </div>
-        </dl>
-        {standing && (
-          <p className="mt-3 text-center font-mono text-sm">
-            {standing.seasonName}: <span className="text-cyan">#{standing.rank}</span> of {standing.of} with{" "}
-            {standing.total} pts
-          </p>
-        )}
-      </Card>
-
-      <Card tone="magenta">
-        <CardTitle>Event history</CardTitle>
-        {records.length === 0 ? (
-          <p className="text-muted">No finished events yet.</p>
+        <CardTitle>Recent nights</CardTitle>
+        {recent.length === 0 ? (
+          <p className="text-muted">No finished nights yet.</p>
         ) : (
           <ul className="divide-y divide-border">
-            {records.map((r) => (
-              <li key={r.id} className="flex items-center justify-between gap-2 py-2">
-                <span className="min-w-0">
-                  <span className="block font-semibold">
-                    {r.eventName} {r.champion && <span aria-label="champion">⭐</span>}
+            {recent.map((r) => {
+              const inner = (
+                <span className="flex items-center justify-between gap-2 py-2 font-mono text-sm">
+                  <span className="min-w-0 truncate">
+                    {r.label} · {r.finish} · {r.record}
                   </span>
-                  <span className="block font-mono text-xs text-muted">
-                    {formatDay(r.eventDate)} · {r.seasonName} · {r.wins}-{r.draws}-{r.losses}
-                  </span>
+                  <span className="shrink-0 text-cyan">{r.oneOff ? "one-off" : `+${r.points}`}</span>
                 </span>
-                <span className="shrink-0 text-right font-mono text-sm">
-                  <span className={r.champion ? "block text-warn" : "block"}>{r.placing}</span>
-                  <span className="block text-cyan">{r.oneOff ? "one-off" : `+${r.points}`}</span>
-                </span>
-              </li>
-            ))}
+              );
+              return (
+                <li key={r.id}>
+                  {r.eventId && live.has(r.eventId) ? (
+                    <Link href={`/events/${r.eventId}`} className="block hover:text-cyan">
+                      {inner}
+                    </Link>
+                  ) : (
+                    inner
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </Card>

@@ -46,6 +46,7 @@ export const BADGE_THRESHOLDS = {
   ironmanSeasons: 2,
   oneOffs: [1, 5, 10],
   headlinerWins: 3,
+  hatTrickWins: 3,
 } as const;
 
 export const BADGES: readonly BadgeDef[] = [
@@ -325,7 +326,7 @@ export function computeBadges(input: PlayerBadgeInput, ctx: BadgeContext): Earne
     if (r.undefeated) earn("undefeated-swiss", at);
     const gameWins = r.corpWins + r.runnerWins;
     if (gameWins > 0) earn("first-blood", at);
-    if (gameWins >= 3) earn("hat-trick", at);
+    if (gameWins >= T.hatTrickWins) earn("hat-trick", at);
     if (r.corpWins > 0 && r.runnerWins > 0) earn("both-sides", at);
     if (r.beatLeader) earn("giant-killer", at);
     if (r.draws + r.cutDraws >= T.ties) earn("diplomat", at);
@@ -418,5 +419,27 @@ export function beatLeaderIds(ev: EventState, leaders: ReadonlySet<string>): Set
   for (const r of ev.rounds) for (const m of r.matches) check(m, swissGames(ev.format, m));
   for (const r of ev.cut)
     for (const m of r.matches) check(m, ev.cutFormat === "series" ? [m.g1, m.g2, m.g3 ?? null] : [m.g1]);
+  return out;
+}
+
+/**
+ * How many times a repeatable badge has been earned (one per night it applies to), for the "×N"
+ * on the profile. Badges that are earned once (ladders, season badges) are not in the map.
+ */
+export function badgeTimes(records: readonly BadgeRecord[]): Map<string, number> {
+  const rules: Record<string, (r: BadgeRecord) => boolean> = {
+    "giant-killer": (r) => !!r.beatLeader,
+    "hat-trick": (r) => r.corpWins + r.runnerWins >= BADGE_THRESHOLDS.hatTrickWins,
+    "both-sides": (r) => r.corpWins > 0 && r.runnerWins > 0,
+    "undefeated-swiss": (r) => r.undefeated,
+    diplomat: (r) => r.draws + r.cutDraws >= BADGE_THRESHOLDS.ties,
+    comeback: (r) => r.madeCut && r.lostFirstRound,
+    finalist: (r) => r.madeCut && r.rank <= 2,
+  };
+  const out = new Map<string, number>();
+  for (const [key, applies] of Object.entries(rules)) {
+    const n = records.filter(applies).length;
+    if (n > 0) out.set(key, n);
+  }
   return out;
 }

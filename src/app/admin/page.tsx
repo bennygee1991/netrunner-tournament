@@ -2,14 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Card, CardTitle, PageTitle, buttonStyles } from "@/components/ui";
 import { db } from "@/lib/db";
-import { formatDay } from "@/lib/tournament/dates";
-import { getActiveSeason } from "@/lib/tournament/queries";
 
 export const metadata: Metadata = { title: "Admin" };
 
 export default async function AdminDashboard() {
-  const [season, players, disabled, admins] = await Promise.all([
-    getActiveSeason(db),
+  const [players, disabled, admins] = await Promise.all([
     db.user.count(),
     db.user.count({ where: { disabledAt: { not: null } } }),
     db.user.count({ where: { role: "ADMIN" } }),
@@ -38,35 +35,19 @@ export default async function AdminDashboard() {
         </Link>
       </Card>
       <Card tone="magenta">
-        <CardTitle>Season</CardTitle>
-        {season ? (
-          <>
-            <p className="mb-2 text-lg font-semibold">{season.name}</p>
-            <ul className="mb-4 space-y-1 font-mono text-sm">
-              {season.events.map((e) => (
-                <li key={e.id} className="flex items-center justify-between gap-2">
-                  <Link href={`/admin/events/${e.id}`} className="hover:text-cyan">
-                    {e.name} · {formatDay(e.date)}
-                  </Link>
-                  <span className="text-muted">
-                    {e.status === "SIGNUP" ? `${e._count.signups} signed up` : e.status.toLowerCase()}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : (
-          <p className="mb-4 text-muted">No season is running.</p>
-        )}
-        <Link href="/admin/season" className={buttonStyles.secondary}>
-          {season ? "Manage season" : "Start a season"}
+        <CardTitle>Nights</CardTitle>
+        <p className="mb-4 text-sm text-muted">
+          Open check-in, start the night and end the season from the Tonight tab.
+        </p>
+        <Link href="/" className={buttonStyles.secondary}>
+          Go to Tonight
         </Link>
       </Card>
       <Card tone="warn">
         <CardTitle>Backup</CardTitle>
         <p className="mb-3 text-sm text-muted">
           Download everything (players, seasons, events, results, trophies, audit log) as one file. Keep it
-          somewhere private: it contains emails and scrambled passwords. Do this before archiving a season or
+          somewhere private: it contains emails and scrambled passwords. Do this before ending a season or
           resetting.
         </p>
         <form method="post" action="/admin/backup">
