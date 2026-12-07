@@ -147,6 +147,8 @@ model Event {
   finale      Boolean     @default(false)
   /// How cut matches are played (SERIES: higher seed picks sides, swap, coin-flip game 3).
   cutFormat   CutFormat   @default(SINGLE)
+  /// Rule set: 1 = original league format, 2 = simplified night (docs/SPEC.md section 14).
+  ruleset     Int         @default(1)
   /// Optimistic lock: bumped on every tournament state change.
   version     Int         @default(0)
   createdAt   DateTime    @default(now())
@@ -295,6 +297,13 @@ model EventRecord {
   lostFirstRound Boolean  @default(false)
   corpWins       Int      @default(0)
   runnerWins     Int      @default(0)
+  /// Games lost as Corp / as Runner (byes excluded); lifetime Corp and Runner records.
+  corpLosses     Int      @default(0)
+  runnerLosses   Int      @default(0)
+  /// Beat the season board's leader going into the night (Giant killer badge).
+  beatLeader     Boolean  @default(false)
+  /// Night number within the season (1-4); 0 for one-offs and records written before nights.
+  eventIndex     Int      @default(0)
   /// Registered opponents (user ids), for the Mentor badge.
   opponentIds    String[] @default([])
   /// One-off event (not part of a season): no league points, separate badges.

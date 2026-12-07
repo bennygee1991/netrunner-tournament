@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BADGES, type BadgeRecord, computeBadges, playerEventFacts } from "./badges";
+import { BADGES, type BadgeRecord, beatLeaderIds, computeBadges, playerEventFacts } from "./badges";
 import { newEvent } from "./event";
 import { byId, match, round } from "./test-helpers";
 
@@ -284,5 +284,85 @@ describe("computeBadges", () => {
       { key: "reporter", eventKey: null },
     ]);
     expect(keys([], { seasonTitles: 1, reportsApproved: 9 })).toEqual([]);
+  });
+});
+
+describe("simplified league badges", () => {
+  const has = (records: BadgeRecord[], key: string) => keys(records).some((b) => b.key === key);
+
+  it("First blood: the first game you win; byes (no side wins) don't count", () => {
+    expect(has([rec({ eventKey: "e1" })], "first-blood")).toBe(false);
+    const got = keys([rec({ eventKey: "e1" }), rec({ eventKey: "e2", corpWins: 1 })]).find(
+      (b) => b.key === "first-blood",
+    );
+    expect(got?.eventKey).toBe("e2");
+  });
+
+  it("Hat-trick: 3 game wins in one night", () => {
+    expect(has([rec({ eventKey: "e1", corpWins: 1, runnerWins: 1 })], "hat-trick")).toBe(false);
+    expect(has([rec({ eventKey: "e1", corpWins: 2, runnerWins: 1 })], "hat-trick")).toBe(true);
+    // Wins spread over two nights do not add up.
+    expect(
+      has([rec({ eventKey: "e1", corpWins: 2 }), rec({ eventKey: "e2", runnerWins: 2 })], "hat-trick"),
+    ).toBe(false);
+  });
+
+  it("Both sides: a win as Corp and as Runner on the same night", () => {
+    expect(has([rec({ eventKey: "e1", corpWins: 2 })], "both-sides")).toBe(false);
+    expect(
+      has([rec({ eventKey: "e1", corpWins: 1 }), rec({ eventKey: "e2", runnerWins: 1 })], "both-sides"),
+    ).toBe(false);
+    expect(has([rec({ eventKey: "e1", corpWins: 1, runnerWins: 1 })], "both-sides")).toBe(true);
+  });
+
+  it("Giant killer comes from the record's beatLeader fact", () => {
+    expect(has([rec({ eventKey: "e1" })], "giant-killer")).toBe(false);
+    expect(has([rec({ eventKey: "e1", beatLeader: true })], "giant-killer")).toBe(true);
+  });
+
+  it("retired badges sit in the Archive group", () => {
+    for (const key of [
+      "headliner",
+      "reporter",
+      "wildcard",
+      "globetrotter",
+      "world-tour",
+      "special-guest",
+      "crossover",
+    ])
+      expect(BADGES.find((b) => b.key === key)?.group).toBe("archive");
+  });
+});
+
+describe("beatLeaderIds (Giant killer)", () => {
+  const ev = newEvent({
+    id: "e",
+    status: "done",
+    cutSize: 0,
+    entrants: ["lead", "co", "x", "y"],
+    rounds: [
+      round(match("x", "lead", "A"), match("co", "y", "A")),
+      round(match("lead", "co", "A"), match("x", "y", "D")),
+    ],
+  });
+
+  it("a non-leader who beats the leader earns it", () => {
+    expect([...beatLeaderIds(ev, new Set(["lead"]))]).toEqual(["x"]);
+  });
+
+  it("a co-leader cannot earn it against the other co-leader, but others can", () => {
+    // lead and co share the top spot: lead beat co (no award), x beat lead (award), co beat y (not a leader).
+    expect([...beatLeaderIds(ev, new Set(["lead", "co"]))]).toEqual(["x"]);
+  });
+
+  it("ties and byes do not count", () => {
+    const tie = newEvent({
+      id: "t",
+      status: "done",
+      cutSize: 0,
+      entrants: ["lead", "x", "y"],
+      rounds: [round(match("x", "lead", "D"), match("y", null))],
+    });
+    expect(beatLeaderIds(tie, new Set(["lead"])).size).toBe(0);
   });
 });

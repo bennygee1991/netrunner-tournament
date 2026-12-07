@@ -19,8 +19,8 @@ export const BADGE_GROUPS: { group: BadgeGroup; label: string }[] = [
   { group: "attendance", label: "Turning up" },
   { group: "results", label: "Playing well" },
   { group: "sides", label: "Corp and Runner" },
-  { group: "oneoff", label: "One-off events" },
   { group: "community", label: "Community" },
+  { group: "archive", label: "Archive" },
 ];
 
 /** Keys a player may feature next to their name: any badge, or a stored trophy kind they hold. */
@@ -70,6 +70,7 @@ export async function loadBadges(db: PrismaClient): Promise<BadgeSummary> {
         runnerWins: true,
         opponentIds: true,
         oneOff: true,
+        beatLeader: true,
       },
     }),
     db.trophy.groupBy({
